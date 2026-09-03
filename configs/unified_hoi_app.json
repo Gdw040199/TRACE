@@ -1,0 +1,13 @@
+{
+  "unified_config": "configs/unified_hoi_interact.json",
+  "generation_config": "configs/any_stream_flow_interact.json",
+  "generation_checkpoint": "outputs/any_stream_flow/interact/mask_routed_upcycle/best_joint.pt",
+  "language_checkpoint": "outputs/unified_hoi/interact/llada_caption_v3/best_grounded_m2t.pt",
+  "dataset": "interact",
+  "split": "test",
+  "demo_output_dir": "outputs/unified_hoi/interact/app",
+  "upload_max_mib": 128,
+  "server_name": "0.0.0.0",
+  "server_port": 7860,
+  "share": false
+}
