@@ -129,3 +129,16 @@ The script trains `vae`, `flow`, `joint`, and `caption` in order. To run one sta
 Add `--trained` to `generate.sh` or `eval.sh` to use your checkpoints in `outputs/training/<dataset>/`. Use `--dry-run` to preview commands.
 
 </details>
+
+## Citation
+
+If you use TRACE in your research, please cite our paper.
+
+```bibtex
+@inproceedings{guan2027harnessing,
+  title = {Harnessing Coupled Stream Completion for Human-Object Interaction Modeling},
+  author = {Guan, Dawei and Yang, Di and Wang, Jiangtao},
+  booktitle = {International Conference on Learning Representations},
+  year = {2027}
+}
+```
