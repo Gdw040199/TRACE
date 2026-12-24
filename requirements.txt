@@ -1,16 +1,21 @@
-# Core training and inference
-torch>=2.1
+# Install PyTorch and the build tools first (see README, Preparation).
+torch==2.5.1
+torchvision==0.20.1
 numpy>=1.24,<2
 tqdm>=4.66
 
 # Text encoders and the unified HOI language branch
 transformers==4.46.3
-peft>=0.14
+huggingface_hub>=0.34,<1
+peft==0.14.0
 accelerate>=0.30
 
 # Evaluation
 scipy>=1.10
-bps-torch @ git+https://github.com/otaheri/bps_torch.git
+# bps_torch imports both PyTorch3D and ChamferDistance at module load time.
+pytorch3d @ git+https://github.com/facebookresearch/pytorch3d.git@33824be3cbc87a7dd1db0f6a9a9de9ac81b2d0ba
+chamfer-distance @ git+https://github.com/otaheri/chamfer_distance.git@f86f6f7cadd3aca642704573d1626c67ca2e2846
+bps-torch @ git+https://github.com/otaheri/bps_torch.git@00fcac3dffd294211d4ea0363eaf6c2ca4e068dc
 nltk>=3.8
 pycocoevalcap>=1.2
 bert-score>=0.3.13

@@ -39,14 +39,17 @@ python -m app.unified_hoi --config configs/unified_hoi_app.json
 
 Run from the repository root. Replace `interact` with `omomo` or `behave` in the scripts below. The demo uses InterAct.
 
-1. **Environment** (Linux, NVIDIA GPU, CUDA 11.8).
+1. **Environment** (Linux, NVIDIA GPU, CUDA 11.8). Build [PyTorch3D](https://github.com/facebookresearch/pytorch3d/blob/v0.7.9/INSTALL.md) on a GPU node with the CUDA 11.8 toolkit (`nvcc`) and a compatible C++ compiler.
 
    ```bash
    conda create -n trace python=3.10 pip -y
    conda activate trace
    conda install -c conda-forge git ffmpeg -y
-   python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu118
-   python -m pip install -r requirements.txt "huggingface_hub>=0.34,<1" "peft==0.14.0"
+   python -m pip install setuptools wheel ninja "numpy>=1.24,<2"
+   python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu118
+   python -m pip install --no-build-isolation -r requirements.txt
+   python -m pip check
+   python -c "import torch; from pytorch3d import _C; from chamfer_distance import ChamferDistance; from bps_torch.bps import bps_torch"
    ```
 
 2. **Data.** Extract [LIGHT's processed data](https://drive.google.com/file/d/1-A2NuyyRydUkwAm-rDTHhBHnV8YnJ4uO/view?usp=sharing) into `InterAct/` for NeuralDome, IMHD, CHAIRS, and OMOMO. [Statistics and splits](./InterAct/stats/) are included.
