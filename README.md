@@ -32,16 +32,12 @@ python -m app.unified_hoi --config configs/unified_hoi_app.json
 - **TRACE has been accepted at ICLR 2027.**
 - [Pretrained checkpoints](https://huggingface.co/guand1/TRACE/tree/main/outputs) are available for InterAct, OMOMO, and BEHAVE.
 
-## General Description
-
-TRACE generates coordinated body motion, hand articulation, and object trajectories from text and object geometry. A coupled flow updates each stream using the current state of all three. The same generator can complete one missing stream while preserving the other two. A language model reads frozen flow features to describe the interaction.
-
 ## Preparation
 
 <details>
 <summary>Set up the environment, data, and checkpoints</summary>
 
-Run the commands from the repository root. The demo uses InterAct. The command-line examples below use OMOMO.
+Run all commands from the repository root. The demo uses InterAct. The inference and evaluation examples use OMOMO. Training supports InterAct, OMOMO, and BEHAVE.
 
 1. **Prepare SMPL-H for mesh videos.** Download the extended AMASS model from [SMPL+H](https://mano.is.tue.mpg.de/download.php). Follow the [SMPL-X tools guide](https://github.com/vchoutas/smplx/blob/main/tools/README.md#merging-smpl-h-and-mano-parameters) to merge the hand parameters. Place the neutral model at `./models/smplh/SMPLH_NEUTRAL.pkl`.
 
@@ -57,7 +53,7 @@ Run the commands from the repository root. The demo uses InterAct. The command-l
 
 3. **Prepare the data.** Extract [LIGHT's processed data](https://drive.google.com/file/d/1-A2NuyyRydUkwAm-rDTHhBHnV8YnJ4uO/view?usp=sharing) into `./InterAct/`. It covers NeuralDome, IMHD, CHAIRS, and OMOMO. The [statistics and splits](./InterAct/stats/) are included here.
 
-   For the full InterAct demo, also obtain [BEHAVE](https://virtualhumans.mpi-inf.mpg.de/behave/) and [GRAB](https://grab.is.tue.mpg.de/). Use [InterAct's preprocessing instructions](https://github.com/wzyabcas/InterAct/blob/main/README.md#light_representation). Apply the recommended HOI correction for BEHAVE and convert GRAB poses from SMPL-X to SMPL-H. Run the following in the **InterAct repository**, then copy the processed `behave/` and `grab/` directories into TRACE's `InterAct/`.
+   For BEHAVE, obtain [the original data](https://virtualhumans.mpi-inf.mpg.de/behave/). Full InterAct training and the demo require all six sources, including BEHAVE and [GRAB](https://grab.is.tue.mpg.de/). Follow [InterAct's preprocessing instructions](https://github.com/wzyabcas/InterAct/blob/main/README.md#light_representation), including the recommended HOI correction for BEHAVE and SMPL-X to SMPL-H conversion for GRAB. Run the following in the **InterAct repository**, then copy the processed directories into TRACE's `InterAct/`.
 
    ```bash
    python process/motion_representation_LIGHT.py
@@ -74,7 +70,7 @@ Run the commands from the repository root. The demo uses InterAct. The command-l
        └── sequences_canonical/<id>/data.npz
    ```
 
-4. **Download [TRACE checkpoints](https://huggingface.co/guand1/TRACE).** Run the line for each dataset you need. Keep the bundled configurations and normalization files alongside the weights.
+4. **Download [TRACE checkpoints](https://huggingface.co/guand1/TRACE).** Skip this step when training from scratch. For inference, run the line for each dataset you need and keep the bundled configurations and normalization files alongside the weights.
 
    ```bash
    # InterAct demo
@@ -173,24 +169,37 @@ For a single completion task, replace `single_missing` with a task name from [In
 ## Training
 
 <details>
-<summary>Train TRACE on OMOMO</summary>
+<summary>Train TRACE on InterAct, OMOMO, or BEHAVE</summary>
 
-Train the split VAE first, then the coupled flow. Both the joint generator and the captioning model use the resulting `best_fid.pt`. Training writes to the same `outputs/` paths as the released weights. Use a separate checkout or change the paths in your configs to preserve existing checkpoints.
+Set `DATASET` to `interact`, `omomo`, or `behave` and run the commands in the same shell. Each dataset has its own directory under `outputs/training/`. After training the VAE and coupled flow, you can train either or both of the remaining branches.
 
 ```bash
+DATASET=interact  # interact | omomo | behave
+RUN="outputs/training/$DATASET"
+VAE="$RUN/latent_vae/best.pt"
+FLOW="$RUN/coupling_flow"
+
 # 1. Split temporal VAE
-python -m train.train_latent_vae --config configs/latent_vae.json
+python -m train.train_latent_vae --config configs/latent_vae.json \
+  --dataset "$DATASET" --output-dir "$RUN/latent_vae"
 
 # 2. Coupled flow
-python -m train.train_coupling_flow --config configs/coupling_flow.json
+python -m train.train_coupling_flow --config configs/coupling_flow.json \
+  --dataset "$DATASET" --output-dir "$FLOW" --vae-checkpoint "$VAE"
 
 # 3. Joint generation and stream completion
-python -m train.train_any_stream_flow --config configs/any_stream_flow.json
+python -m train.train_any_stream_flow --config configs/any_stream_flow.json \
+  --dataset "$DATASET" --output-dir "$RUN/any_stream_flow" \
+  --vae-checkpoint "$VAE" --initialize-checkpoint "$FLOW/best_fid.pt" \
+  --latent-statistics "$FLOW/latent_statistics.pt"
 
 # 4. HOI captioning
-python -m train.train_unified_hoi --config configs/unified_hoi.json
+python -m train.train_unified_hoi --config configs/unified_hoi.json \
+  --dataset "$DATASET" --output-dir "$RUN/unified_hoi" \
+  --vae-checkpoint "$VAE" --flow-checkpoint "$FLOW/best_fid.pt" \
+  --flow-config "$FLOW/config.json" --latent-statistics "$FLOW/latent_statistics.pt"
 ```
 
-For BEHAVE or InterAct, copy the [OMOMO training configs](./configs/) and update `dataset`, `output_dir`, and the paths to the VAE, flow, and latent statistics together. The `*_interact.json` files configure the demo.
+To evaluate your own runs, use the `config.json` saved in each stage's output directory and point `--checkpoint` to the corresponding weights.
 
 </details>
