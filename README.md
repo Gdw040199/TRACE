@@ -1,21 +1,27 @@
 <div align="center">
 
-# **Harnessing Coupled Stream Completion for Human-Object Interaction Modeling**
+# Harnessing Coupled Stream Completion for Human–Object Interaction Modeling
 
-**Anonymous Authors**
+[Dawei Guan](https://gdw040199.github.io/)<sup>1</sup> &emsp;
+[Di Yang](https://walker1126.github.io/)<sup>1,2,3,†</sup> &emsp;
+[Jiangtao Wang](https://scholar.google.com.hk/citations?user=9uIhuHkAAAAJ&hl=zh-CN)<sup>1,2,3,†</sup>
 
-**Under review at ICLR 2027**
+<sup>1</sup> School of Artificial Intelligence & Data Science, University of Science and Technology of China<br>
+<sup>2</sup> Suzhou Institute for Advanced Research, University of Science and Technology of China<br>
+<sup>3</sup> Suzhou Big Data & AI Research and Engineering Center<br>
+<sup>†</sup> Corresponding authors
+
+**ICLR 2027**
+
+[![Paper](https://img.shields.io/badge/arXiv-2609.32551-B31B1B?logo=arxiv)](https://arxiv.org/abs/2609.32551)
+[![Project page](https://img.shields.io/badge/Project-Page-27835C)](https://visdyn.github.io/TRACE/)
+[![Checkpoints](https://img.shields.io/badge/Hugging%20Face-Checkpoints-FFD21E?logo=huggingface)](https://huggingface.co/guand1/TRACE)
 
 </div>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Paper-Under%20Review-A42C25?style=flat">
-  <img src="https://img.shields.io/badge/Venue-ICLR%202027-blue?style=flat">
-</p>
+[![TRACE generates human–object interactions from text, completes missing motion streams, and describes interactions.](./assets/teaser.png)](./assets/teaser.pdf)
 
-[![](./assets/teaser.png)](./assets/teaser.pdf)
-
-Run the demo:
+After [setup](#preparation), launch the **TRACE demo** with the InterAct checkpoints and open [localhost:7860](http://localhost:7860).
 
 ```bash
 python -m app.unified_hoi --config configs/unified_hoi_app.json
@@ -23,218 +29,168 @@ python -m app.unified_hoi --config configs/unified_hoi_app.json
 
 ## News
 
-- [2026-09-03] Initial release of TRACE.
-- [2026-09-03] Release the inference pipeline.
-- [2026-09-03] Release the training and evaluation pipelines.
-- [2026-09-03] Release the unified HOI demo.
-
-## TODO
-
-- [ ] Release the pretrained checkpoints.
-- [x] Release the evaluation pipeline.
-- [x] Release the training pipeline.
-- [x] Include the official InterAct statistics and split files.
+- **TRACE has been accepted at ICLR 2027.**
+- [Pretrained checkpoints](https://huggingface.co/guand1/TRACE/tree/main/outputs) are available for InterAct, OMOMO, and BEHAVE.
 
 ## General Description
 
-We introduce TRACE (**Tri-stream Representation And Stream Completion for
-Human-Object Interaction ModEling**), a continuous latent framework for
-Text-to-HOI generation. TRACE keeps separate body, object, and hand states
-while coupling their dynamics. The same model supports completion of any
-missing stream, and its frozen flow features are connected to a language model
-for HOI understanding.
+TRACE generates coordinated body motion, hand articulation, and object trajectories from text and object geometry. A coupled flow updates each stream using the current state of all three. The same generator can complete one missing stream while preserving the other two. A language model reads frozen flow features to describe the interaction.
 
 ## Preparation
 
 <details>
-  <summary>Please follow these steps to get started</summary>
+<summary>Set up the environment, data, and checkpoints</summary>
 
-1. Download SMPL+H.
+Run the commands from the repository root. The demo uses InterAct. The command-line examples below use OMOMO.
 
-   Download the Extended SMPL+H model used by AMASS from
-   [SMPL+H](https://mano.is.tue.mpg.de/download.php), then place it under
-   `./models/`:
+1. **Prepare SMPL-H for mesh videos.** Download the extended AMASS model from [SMPL+H](https://mano.is.tue.mpg.de/download.php). Follow the [SMPL-X tools guide](https://github.com/vchoutas/smplx/blob/main/tools/README.md#merging-smpl-h-and-mano-parameters) to merge the hand parameters. Place the neutral model at `./models/smplh/SMPLH_NEUTRAL.pkl`.
 
-   ```text
-   models
-   └── smplh
-       └── SMPLH_NEUTRAL.pkl
-   ```
-
-2. Prepare Environment.
+2. **Create the environment.** These commands target Linux with an NVIDIA GPU and CUDA 11.8. Headless mesh rendering uses EGL.
 
    ```bash
-   conda create -n trace python=3.10
+   conda create -n trace python=3.10 pip -y
    conda activate trace
-   pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 \
-     --index-url https://download.pytorch.org/whl/cu118
-   pip install -r requirements.txt
+   conda install -c conda-forge git ffmpeg -y
+   python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu118
+   python -m pip install -r requirements.txt "huggingface_hub>=0.34,<1" "peft==0.14.0"
    ```
 
-3. Prepare data.
+3. **Prepare the data.** Extract [LIGHT's processed data](https://drive.google.com/file/d/1-A2NuyyRydUkwAm-rDTHhBHnV8YnJ4uO/view?usp=sharing) into `./InterAct/`. It covers NeuralDome, IMHD, CHAIRS, and OMOMO. The [statistics and splits](./InterAct/stats/) are included here.
 
-   Download the processed NeuralDome, IMHD, CHAIRS, and OMOMO data released by
-   LIGHT from this
-   [link](https://drive.google.com/file/d/1-A2NuyyRydUkwAm-rDTHhBHnV8YnJ4uO/view?usp=sharing),
-   and place them under `./InterAct/`. The statistics and split files are
-   already included in `InterAct/stats/`.
-
-   Expected file structure:
-
-   ```text
-   InterAct/dataset_name
-   ├── objects
-   │   └── object_name
-   │       ├── object_name.obj
-   │       └── object_name_can.npy
-   └── sequences_canonical
-       └── id
-           └── data.npz
-   ```
-
-   Due to license constraints, the original BEHAVE and GRAB motion data cannot
-   be redistributed. Download [BEHAVE](https://virtualhumans.mpi-inf.mpg.de/behave/)
-   and [GRAB](https://grab.is.tue.mpg.de/) from their official websites, then
-   follow the
-   [InterAct processing instructions](https://github.com/wzyabcas/InterAct/blob/main/README.md#light_representation).
-   HOI correction is recommended for BEHAVE; GRAB poses must first be converted
-   from SMPL-X to SMPL-H. Finally, run the following command in the InterAct
-   repository:
+   For the full InterAct demo, also obtain [BEHAVE](https://virtualhumans.mpi-inf.mpg.de/behave/) and [GRAB](https://grab.is.tue.mpg.de/). Use [InterAct's preprocessing instructions](https://github.com/wzyabcas/InterAct/blob/main/README.md#light_representation). Apply the recommended HOI correction for BEHAVE and convert GRAB poses from SMPL-X to SMPL-H. Run the following in the **InterAct repository**, then copy the processed `behave/` and `grab/` directories into TRACE's `InterAct/`.
 
    ```bash
    python process/motion_representation_LIGHT.py
    ```
 
-4. Download TRACE checkpoints.
+   ```text
+   InterAct/
+   ├── stats/
+   └── <source>/                       # behave, chairs, grab, imhd, neuraldome, omomo
+       ├── objects/<object>/
+       │   ├── <object>.obj
+       │   ├── <object>_can.npy
+       │   └── <object>_sdf.npz        # penetration metrics
+       └── sequences_canonical/<id>/data.npz
+   ```
 
-   Pretrained TRACE checkpoints will be released separately.
+4. **Download [TRACE checkpoints](https://huggingface.co/guand1/TRACE).** Run the line for each dataset you need. Keep the bundled configurations and normalization files alongside the weights.
 
-5. Download pretrained models from Hugging Face.
+   ```bash
+   # InterAct demo
+   hf download guand1/TRACE --include "outputs/*/interact/*" --local-dir .
 
-   DistilBERT and LLaDA are upstream Hugging Face models, not TRACE
-   checkpoints. Download them with the `hf` CLI:
+   # OMOMO examples
+   hf download guand1/TRACE --include "outputs/*/omomo/*" --local-dir .
+
+   # BEHAVE
+   hf download guand1/TRACE --include "outputs/*/behave/*" --local-dir .
+   ```
+
+5. **Download the text models.** DistilBERT encodes prompts. LLaDA is needed for captioning and chat.
 
    ```bash
    hf download distilbert/distilbert-base-uncased \
+     config.json tokenizer.json tokenizer_config.json vocab.txt model.safetensors \
      --local-dir models/distilbert-base-uncased
-
-   hf download GSAI-ML/LLaDA-8B-Instruct \
-     --local-dir models/LLaDA-8B-Instruct
+   hf download GSAI-ML/LLaDA-8B-Instruct --local-dir models/LLaDA-8B-Instruct
    ```
 
-6. Download evaluator checkpoint.
-
-   Download the official LIGHT evaluator checkpoint from this
-   [link](https://drive.google.com/file/d/1vajAJV6ma9elAl2802coX62-k2wnTLjZ/view?usp=sharing),
-   and place it at `./assets/evaluator.ckpt`.
+6. **Prepare the evaluator.** Save the [LIGHT evaluator](https://drive.google.com/file/d/1vajAJV6ma9elAl2802coX62-k2wnTLjZ/view?usp=sharing) as `./assets/evaluator.ckpt` for command-line motion export, evaluation, and training with periodic validation.
 
 </details>
 
 ## Inference
 
 <details>
-  <summary>Click to view inference commands</summary>
+<summary>Generate motions, complete a stream, or caption an interaction</summary>
 
-- Text-to-HOI generation:
+**Text-to-HOI.** Generate eight motions from OMOMO test captions and object geometry.
 
-  ```bash
-  python -m evaluation.evaluate_any_stream_flow \
-    --config configs/any_stream_flow.json \
-    --checkpoint outputs/any_stream_flow/omomo/mask_routed_upcycle/best_joint.pt \
-    --task text_to_hoi \
-    --export-npz-dir outputs/generated/omomo \
-    --export-only
-  ```
+```bash
+python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.json \
+  --task text_to_hoi --export-npz-dir outputs/generated/omomo --export-count 8 --export-only
+```
 
-- Stream completion:
+**Stream completion.** Export each reference motion and all three completions for the same eight samples.
 
-  ```bash
-  python -m evaluation.evaluate_any_stream_flow \
-    --config configs/any_stream_flow.json \
-    --checkpoint outputs/any_stream_flow/omomo/mask_routed_upcycle/best_joint.pt \
-    --task single_missing \
-    --export-any-stream-dir outputs/completion/omomo \
-    --export-count 8 \
-    --export-only
-  ```
+```bash
+python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.json \
+  --task single_missing --export-any-stream-dir outputs/completion/omomo --export-count 8 --export-only
+```
 
-| TASK | Observed | Generated |
+| Task | Observed motion | Generated motion |
 | --- | --- | --- |
-| `text_to_hoi` | None | Body, Object, Hand |
-| `body_hand_to_object` | Body, Hand | Object |
-| `body_object_to_hand` | Body, Object | Hand |
-| `hand_object_to_body` | Hand, Object | Body |
+| `text_to_hoi` | None | Body, hands, object |
+| `body_hand_to_object` | Body, hands | Object |
+| `body_object_to_hand` | Body, object | Hands |
+| `hand_object_to_body` | Hands, object | Body |
 
-`DATASET` is selected from `[omomo, behave, interact]`.
+**HOI understanding.** Generate captions for eight test interactions.
+
+```bash
+python -m evaluation.sample_understanding_captions --config configs/unified_hoi.json \
+  --sample-count 8 --output-json outputs/captions/omomo.json
+```
+
+**Optional duration estimator.** Estimate a frame count from a prompt, then enter it in the demo's **Frames** slider.
+
+```bash
+hf download guand1/TRACE --include "assets/duration_estimator/interact/*" --local-dir .
+python -m inference.predict_duration --checkpoint assets/duration_estimator/interact/best.pt \
+  --text "A person lifts a chair and carries it forward."
+```
 
 </details>
 
 ## Evaluation
 
 <details>
-  <summary>Click to view evaluation commands</summary>
+<summary>Evaluate generation, stream completion, and captioning on OMOMO</summary>
 
-- Evaluate Text-to-HOI generation:
+```bash
+# TRACE on Text-to-HOI
+python -m evaluation.evaluate_coupling_flow --config configs/coupling_flow.json \
+  --checkpoint outputs/coupling_flow/omomo/tsc_moce/best_fid.pt --repeats 20
 
-  ```bash
-  python -m evaluation.evaluate_coupling_flow \
-    --config configs/coupling_flow.json \
-    --checkpoint outputs/coupling_flow/omomo/tsc_moce/best_fid.pt \
-    --repeats 20
-  ```
+# Joint model on Text-to-HOI
+python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.json \
+  --task text_to_hoi --repeats 20 --output-json outputs/omomo_generation.json
 
-- Evaluate generation and stream completion:
+# Joint model on the three completion tasks
+python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.json \
+  --task single_missing --repeats 2 --output-json outputs/omomo_completion.json
 
-  ```bash
-  python -m evaluation.evaluate_any_stream_flow \
-    --config configs/any_stream_flow.json \
-    --checkpoint outputs/any_stream_flow/omomo/mask_routed_upcycle/best_joint.pt \
-    --task all \
-    --repeats 20
-  ```
+# HOI captioning
+python -m evaluation.evaluate_unified_hoi --config configs/unified_hoi.json \
+  --checkpoint outputs/unified_hoi/omomo/llada_grounded/best_grounded_m2t.pt --mode caption
+```
 
-- Evaluate HOI understanding:
-
-  ```bash
-  python -m evaluation.evaluate_unified_hoi \
-    --config configs/unified_hoi.json \
-    --checkpoint outputs/unified_hoi/omomo/RUN_NAME/best_grounded_m2t.pt \
-    --mode caption
-  ```
-
-`DATASET` is selected from `[omomo, behave, interact]`.
+For a single completion task, replace `single_missing` with a task name from [Inference](#inference). Add `--render-count 4` to an Any-Stream evaluation to save four SMPL-H videos per task.
 
 </details>
 
 ## Training
 
 <details>
-  <summary>Click to view training commands</summary>
+<summary>Train TRACE on OMOMO</summary>
 
-- Train the split temporal VAE:
+Train the split VAE first, then the coupled flow. Both the joint generator and the captioning model use the resulting `best_fid.pt`. Training writes to the same `outputs/` paths as the released weights. Use a separate checkout or change the paths in your configs to preserve existing checkpoints.
 
-  ```bash
-  python -m train.train_latent_vae --config configs/latent_vae.json
-  ```
+```bash
+# 1. Split temporal VAE
+python -m train.train_latent_vae --config configs/latent_vae.json
 
-- Train the coupled latent flow:
+# 2. Coupled flow
+python -m train.train_coupling_flow --config configs/coupling_flow.json
 
-  ```bash
-  python -m train.train_coupling_flow --config configs/coupling_flow.json
-  ```
+# 3. Joint generation and stream completion
+python -m train.train_any_stream_flow --config configs/any_stream_flow.json
 
-- Train joint generation and stream completion:
+# 4. HOI captioning
+python -m train.train_unified_hoi --config configs/unified_hoi.json
+```
 
-  ```bash
-  python -m train.train_any_stream_flow --config configs/any_stream_flow.json
-  ```
-
-- Train the HOI understanding branch:
-
-  ```bash
-  python -m train.train_unified_hoi --config configs/unified_hoi.json
-  ```
-
-`DATASET` is selected from `[omomo, behave, interact]`.
+For BEHAVE or InterAct, copy the [OMOMO training configs](./configs/) and update `dataset`, `output_dir`, and the paths to the VAE, flow, and latent statistics together. The `*_interact.json` files configure the demo.
 
 </details>
