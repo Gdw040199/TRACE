@@ -37,7 +37,7 @@ python -m app.unified_hoi --config configs/unified_hoi_app.json
 <details>
 <summary>Set up the environment, data, and checkpoints</summary>
 
-Run all commands from the repository root. The demo uses InterAct. The inference and evaluation examples use OMOMO. Training supports InterAct, OMOMO, and BEHAVE.
+Run all commands from the repository root. The demo uses InterAct. For inference, evaluation, and training, choose `interact`, `omomo`, or `behave`.
 
 1. **Prepare SMPL-H for mesh videos.** Download the extended AMASS model from [SMPL+H](https://mano.is.tue.mpg.de/download.php). Follow the [SMPL-X tools guide](https://github.com/vchoutas/smplx/blob/main/tools/README.md#merging-smpl-h-and-mano-parameters) to merge the hand parameters. Place the neutral model at `./models/smplh/SMPLH_NEUTRAL.pkl`.
 
@@ -53,7 +53,7 @@ Run all commands from the repository root. The demo uses InterAct. The inference
 
 3. **Prepare the data.** Extract [LIGHT's processed data](https://drive.google.com/file/d/1-A2NuyyRydUkwAm-rDTHhBHnV8YnJ4uO/view?usp=sharing) into `./InterAct/`. It covers NeuralDome, IMHD, CHAIRS, and OMOMO. The [statistics and splits](./InterAct/stats/) are included here.
 
-   For BEHAVE, obtain [the original data](https://virtualhumans.mpi-inf.mpg.de/behave/). Full InterAct training and the demo require all six sources, including BEHAVE and [GRAB](https://grab.is.tue.mpg.de/). Follow [InterAct's preprocessing instructions](https://github.com/wzyabcas/InterAct/blob/main/README.md#light_representation), including the recommended HOI correction for BEHAVE and SMPL-X to SMPL-H conversion for GRAB. Run the following in the **InterAct repository**, then copy the processed directories into TRACE's `InterAct/`.
+   For BEHAVE, obtain [the original data](https://virtualhumans.mpi-inf.mpg.de/behave/). All InterAct tasks require all six sources, including BEHAVE and [GRAB](https://grab.is.tue.mpg.de/). Follow [InterAct's preprocessing instructions](https://github.com/wzyabcas/InterAct/blob/main/README.md#light_representation), including the recommended HOI correction for BEHAVE and SMPL-X to SMPL-H conversion for GRAB. Run the following in the **InterAct repository**, then copy the processed directories into TRACE's `InterAct/`.
 
    ```bash
    python process/motion_representation_LIGHT.py
@@ -70,17 +70,11 @@ Run all commands from the repository root. The demo uses InterAct. The inference
        └── sequences_canonical/<id>/data.npz
    ```
 
-4. **Download [TRACE checkpoints](https://huggingface.co/guand1/TRACE).** Skip this step when training from scratch. For inference, run the line for each dataset you need and keep the bundled configurations and normalization files alongside the weights.
+4. **Download [TRACE checkpoints](https://huggingface.co/guand1/TRACE).** Skip this step when training from scratch. Download the weights, configs, and normalization files for the dataset you want to use.
 
    ```bash
-   # InterAct demo
-   hf download guand1/TRACE --include "outputs/*/interact/*" --local-dir .
-
-   # OMOMO examples
-   hf download guand1/TRACE --include "outputs/*/omomo/*" --local-dir .
-
-   # BEHAVE
-   hf download guand1/TRACE --include "outputs/*/behave/*" --local-dir .
+   DATASET=interact  # interact | omomo | behave
+   hf download guand1/TRACE --include "outputs/*/$DATASET/*" --local-dir .
    ```
 
 5. **Download the text models.** DistilBERT encodes prompts. LLaDA is needed for captioning and chat.
@@ -99,20 +93,32 @@ Run all commands from the repository root. The demo uses InterAct. The inference
 ## Inference
 
 <details>
-<summary>Generate motions, complete a stream, or caption an interaction</summary>
+<summary>Run inference on InterAct, OMOMO, or BEHAVE</summary>
 
-**Text-to-HOI.** Generate eight motions from OMOMO test captions and object geometry.
+Choose the dataset you downloaded in [Preparation](#preparation). Run the setup block and the commands you need in the same shell.
 
 ```bash
-python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.json \
-  --task text_to_hoi --export-npz-dir outputs/generated/omomo --export-count 8 --export-only
+DATASET=interact  # interact | omomo | behave
+JOINT="outputs/any_stream_flow/$DATASET/mask_routed_upcycle"
+case "$DATASET" in
+  interact) CAPTION=outputs/unified_hoi/interact/llada_caption_v3 ;;
+  omomo)    CAPTION=outputs/unified_hoi/omomo/llada_grounded ;;
+  behave)   CAPTION=outputs/unified_hoi/behave/llada_caption ;;
+esac
 ```
 
-**Stream completion.** Export each reference motion and all three completions for the same eight samples.
+**Text-to-HOI.** Generate eight motions from test captions and object geometry.
 
 ```bash
-python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.json \
-  --task single_missing --export-any-stream-dir outputs/completion/omomo --export-count 8 --export-only
+python -m evaluation.evaluate_any_stream_flow --config "$JOINT/config.json" \
+  --task text_to_hoi --export-npz-dir "outputs/generated/$DATASET" --export-count 8 --export-only
+```
+
+**Stream completion.** Export the reference motion and all three completions for each of the same eight samples.
+
+```bash
+python -m evaluation.evaluate_any_stream_flow --config "$JOINT/config.json" \
+  --task single_missing --export-any-stream-dir "outputs/completion/$DATASET" --export-count 8 --export-only
 ```
 
 | Task | Observed motion | Generated motion |
@@ -125,11 +131,11 @@ python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.j
 **HOI understanding.** Generate captions for eight test interactions.
 
 ```bash
-python -m evaluation.sample_understanding_captions --config configs/unified_hoi.json \
-  --sample-count 8 --output-json outputs/captions/omomo.json
+python -m evaluation.sample_understanding_captions --config "$CAPTION/config.json" \
+  --sample-count 8 --output-json "outputs/captions/$DATASET.json"
 ```
 
-**Optional duration estimator.** Estimate a frame count from a prompt, then enter it in the demo's **Frames** slider.
+**Optional duration estimator.** The InterAct-trained estimator predicts a frame count from text. You can enter it in the demo's **Frames** slider.
 
 ```bash
 hf download guand1/TRACE --include "assets/duration_estimator/interact/*" --local-dir .
@@ -142,24 +148,37 @@ python -m inference.predict_duration --checkpoint assets/duration_estimator/inte
 ## Evaluation
 
 <details>
-<summary>Evaluate generation, stream completion, and captioning on OMOMO</summary>
+<summary>Evaluate TRACE on InterAct, OMOMO, or BEHAVE</summary>
+
+Choose the dataset you downloaded in [Preparation](#preparation). Results are saved under `outputs/evaluation/<dataset>/`.
 
 ```bash
+DATASET=interact  # interact | omomo | behave
+JOINT="outputs/any_stream_flow/$DATASET/mask_routed_upcycle"
+case "$DATASET" in
+  interact) CAPTION=outputs/unified_hoi/interact/llada_caption_v3 ;;
+  omomo)    CAPTION=outputs/unified_hoi/omomo/llada_grounded ;;
+  behave)   CAPTION=outputs/unified_hoi/behave/llada_caption ;;
+esac
+FLOW="outputs/coupling_flow/$DATASET/tsc_moce"
+RESULTS="outputs/evaluation/$DATASET"
+mkdir -p "$RESULTS"
+
 # TRACE on Text-to-HOI
-python -m evaluation.evaluate_coupling_flow --config configs/coupling_flow.json \
-  --checkpoint outputs/coupling_flow/omomo/tsc_moce/best_fid.pt --repeats 20
+python -m evaluation.evaluate_coupling_flow --config "$FLOW/config.json" \
+  --checkpoint "$FLOW/best_fid.pt" --repeats 20 --output-json "$RESULTS/generation.json"
 
 # Joint model on Text-to-HOI
-python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.json \
-  --task text_to_hoi --repeats 20 --output-json outputs/omomo_generation.json
+python -m evaluation.evaluate_any_stream_flow --config "$JOINT/config.json" \
+  --task text_to_hoi --repeats 20 --output-json "$RESULTS/joint_generation.json"
 
 # Joint model on the three completion tasks
-python -m evaluation.evaluate_any_stream_flow --config configs/any_stream_flow.json \
-  --task single_missing --repeats 2 --output-json outputs/omomo_completion.json
+python -m evaluation.evaluate_any_stream_flow --config "$JOINT/config.json" \
+  --task single_missing --repeats 2 --output-json "$RESULTS/completion.json"
 
 # HOI captioning
-python -m evaluation.evaluate_unified_hoi --config configs/unified_hoi.json \
-  --checkpoint outputs/unified_hoi/omomo/llada_grounded/best_grounded_m2t.pt --mode caption
+python -m evaluation.evaluate_unified_hoi --config "$CAPTION/config.json" \
+  --checkpoint "$CAPTION/best_grounded_m2t.pt" --mode caption --output-json "$RESULTS/caption.json"
 ```
 
 For a single completion task, replace `single_missing` with a task name from [Inference](#inference). Add `--render-count 4` to an Any-Stream evaluation to save four SMPL-H videos per task.
